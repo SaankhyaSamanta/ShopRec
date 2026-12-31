@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ShopRec</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#17214d;--blue:#2947d1;--sun:#ffc533;--bg:#eef1fb;--card:#fff}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Bricolage Grotesque',system-ui,sans-serif}
+header{background:var(--blue);color:#fff;padding:32px 5vw}h1{margin:0 0 16px;font-size:2rem}
+header div{display:flex;gap:8px;flex-wrap:wrap}input,select,button{font:inherit;padding:10px 14px;border:0;border-radius:6px}
+input{flex:1;min-width:200px;font-size:1.2rem}button{background:var(--sun);color:var(--ink);cursor:pointer}
+main{padding:0 5vw 40px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+article{background:var(--card);padding:14px;border-top:6px solid var(--sun);display:flex;flex-direction:column;gap:8px}
+article b{flex:1}article button{padding:6px 8px;font-size:.85rem}.acts{display:flex;gap:6px;flex-wrap:wrap}
+table{border-collapse:collapse;background:var(--card)}td,th{padding:6px 12px;text-align:right}.wrap{overflow-x:auto}
+</style></head><body>
+<header><h1>ShopRec</h1><div><input id="q" type="search" placeholder="Search products, e.g. mug" aria-label="Search products"><select id="user" aria-label="Shopper"></select></div></header>
+<main>
+<section id="found" hidden><h2>Search results</h2><div class="grid" id="results"></div></section>
+<section id="like" hidden><h2>Similar products</h2><div class="grid" id="similar"></div></section>
+<h2>Picked for you</h2><div class="grid" id="recs"></div>
+<h2>Trending now</h2><div class="grid" id="trend"></div>
+<h2>Model scores</h2><div class="wrap"><table id="metrics"></table></div>
+</main>
+<script>
+const $=id=>document.getElementById(id), get=u=>fetch(u).then(r=>r.json());
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function show(el,list){$(el).innerHTML=list.length?list.map(p=>`<article><b>${esc(p.name)}</b><span>£${p.price}</span><div class="acts">
+<button data-id="${p.id}" data-a="view">View similar</button><button data-id="${p.id}" data-a="cart">Add to cart</button><button data-id="${p.id}" data-a="purchase">Buy</button></div></article>`).join(''):'<p>No products found. Try another word.</p>'}
+const recs=async()=>show('recs',await get('/api/recommend/'+$('user').value));
+let timer;
+async function search(){const q=$('q').value.trim();$('found').hidden=!q;if(!q)return;
+const r=await get(`/api/search?q=${encodeURIComponent(q)}&user=${$('user').value}`);if(q===$('q').value.trim())show('results',r)}
+$('q').oninput=()=>{clearTimeout(timer);timer=setTimeout(search,200)};
+$('user').onchange=()=>{recs();search()};
+document.querySelector('main').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const{id,a}=b.dataset;
+await fetch('/api/events',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:+$('user').value,item_id:+id,event:a})});
+if(a==='view'){show('similar',await get('/api/similar/'+id));$('like').hidden=false;$('like').scrollIntoView()}else b.textContent=a==='cart'?'Added':'Bought';recs()};
+(async()=>{const u=await get('/api/users');$('user').innerHTML=u.map(i=>`<option value="${i}">Shopper ${i}</option>`).join('')+'<option value="999999">New shopper</option>';
+recs();show('trend',await get('/api/trending'));
+const rep=(await get('/api/metrics')).report,cols=Object.keys(Object.values(rep)[0]);
+$('metrics').innerHTML=`<tr><th>Model</th>${cols.map(c=>`<th>${c}</th>`).join('')}</tr>`+Object.entries(rep).map(([n,v])=>`<tr><th>${n}</th>${cols.map(c=>`<td>${v[c].toFixed(3)}</td>`).join('')}</tr>`).join('')})();
+</script></body></html>
